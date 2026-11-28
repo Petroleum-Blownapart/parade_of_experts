@@ -320,7 +320,7 @@ class ParadeOfExpertsCIFAR(nn.Module):
         epoch_win_counts: torch.Tensor,
         optimizer: torch.optim.Optimizer = None,
         mutation_std: float = 0.02,
-        min_regret_share: float = 0.005
+        min_regret_share: float = 0.05
     ):
         """
         Culls the weakest (dead/redundant) expert if its share of total marginal regret
@@ -333,7 +333,10 @@ class ParadeOfExpertsCIFAR(nn.Module):
         # 1. Identify the weakest expert
         dead_idx = torch.argmin(regret_shares).item()
         if regret_shares[dead_idx].item() >= min_regret_share:
+            print(f"Epoch Evolution: No expert below {min_regret_share*100:.2f}% regret share; no culling performed.")
             return None  # All experts are contributing unique value; no culling needed
+        else:
+            print(f"Epoch Evolution: Culling Expert {dead_idx} with {regret_shares[dead_idx].item()*100:.2f}% regret share.")
 
         # 2. Identify the most overburdened parent (must have above-average win volume)
         min_parent_wins = epoch_win_counts.sum() / (self.num_experts * 2.0)
@@ -348,6 +351,7 @@ class ParadeOfExpertsCIFAR(nn.Module):
             torch.tensor(-1.0, device=epoch_win_losses.device)
         )
         parent_idx = torch.argmax(parent_scores).item()
+        print(f"Epoch Evolution: Expert {parent_idx} selected as parent for Expert {dead_idx} replacement.")
 
         # 3. Clone parent weights into dead expert slot and apply layer-scaled Gaussian mutation
         parent_expert = self.experts[parent_idx]
@@ -380,7 +384,7 @@ class ParadeOfExpertsCIFAR(nn.Module):
         }
 
     @torch.no_grad()
-    def forward_inference(self, x: torch.Tensor, threshold: float = 0.90, min_steps: int = 1):
+    def forward_inference(self, x: torch.Tensor, threshold: float = 0.95, min_steps: int = 0):
         """
         Test-Time Inference:
           - No ground-truth labels or all-expert lookahead.
@@ -435,7 +439,7 @@ class ParadeOfExpertsCIFAR(nn.Module):
 # =====================================================================
 # 3. Training & Evaluation Loop
 # =====================================================================
-def evaluate_cifar10(model: ParadeOfExpertsCIFAR, loader: DataLoader, device: torch.device, threshold: float = 0.90):
+def evaluate_cifar10(model: ParadeOfExpertsCIFAR, loader: DataLoader, device: torch.device, threshold: float = 0.95):
     """
     Evaluates accuracy, average expert passes per image, and the breakdown
     of how many images halted at each step on standard CIFAR-10.
@@ -541,7 +545,7 @@ def main():
                 epoch_win_counts=epoch_win_counts,
                 optimizer=optimizer,
                 mutation_std=0.02,
-                min_regret_share=0.005
+                min_regret_share=0.05
             )
 
         evo_str = (
