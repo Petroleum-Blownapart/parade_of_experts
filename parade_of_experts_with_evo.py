@@ -171,13 +171,15 @@ class ParadeOfExpertsCIFAR(nn.Module):
         d_model: int = 256,
         num_classes: int = 10,
         num_experts: int = 8,
-        max_steps: int = 3
+        max_steps: int = 3,
+        min_steps: int = 0
     ):
         super().__init__()
         self.d_model = d_model
         self.num_classes = num_classes
         self.num_experts = num_experts
         self.max_steps = max_steps
+        self.min_steps = min_steps
 
         self.encoder = ConvPotatoEncoder(d_model)
         self.controller = ParadeController(d_model, num_classes, num_experts, max_steps)
@@ -453,7 +455,7 @@ def evaluate_cifar10(model: ParadeOfExpertsCIFAR, loader: DataLoader, device: to
     with torch.no_grad():
         for images, labels in loader:
             images, labels = images.to(device), labels.to(device)
-            logits, steps_taken = model.forward_inference(images, threshold=threshold)
+            logits, steps_taken = model.forward_inference(images, threshold=threshold, min_steps=model.min_steps)
 
             preds = logits.argmax(dim=-1)
             correct += (preds == labels).sum().item()
