@@ -245,14 +245,19 @@ class ParadeOfExpertsCIFAR(nn.Module):
                 candidate_losses = F.cross_entropy(flat_logits, flat_labels, reduction="none")
                 candidate_losses = candidate_losses.view(B, self.num_experts)  # (B, N)
 
-                # Pure WTA selection + Top-2 lookahead for Marginal Regret
-                top2_losses, top2_indices = torch.topk(candidate_losses, k=2, dim=1, largest=False)
-                best_expert_idx = top2_indices[:, 0]  # (B,)
-                min_next_loss = top2_losses[:, 0]     # (B,)
-                second_best_loss = top2_losses[:, 1]  # (B,)
-
-                # Marginal Regret: how much worse the batch loss would be without the winning expert
-                sample_regret = (second_best_loss - min_next_loss).clamp(min=0.0)
+                # Pure WTA selection + Top-2 lookahead for Marginal Regret (handles num_experts == 1)
+                if self.num_experts > 1:
+                    top2_losses, top2_indices = torch.topk(candidate_losses, k=2, dim=1, largest=False)
+                    best_expert_idx = top2_indices[:, 0]  # (B,)
+                    min_next_loss = top2_losses[:, 0]     # (B,)
+                    second_best_loss = top2_losses[:, 1]  # (B,)
+                    # Marginal Regret: how much worse the batch loss would be without the winning expert
+                    sample_regret = (second_best_loss - min_next_loss).clamp(min=0.0)
+                else:
+                    best_expert_idx = torch.zeros(B, dtype=torch.long, device=x.device)
+                    min_next_loss = candidate_losses[:, 0]
+                    # With only 1 expert, the fallback is not running an expert (curr_loss)
+                    sample_regret = (curr_loss - min_next_loss).clamp(min=0.0)
 
                 # Accumulate evolutionary statistics per expert
                 batch_win_counts.scatter_add_(0, best_expert_idx, torch.ones_like(min_next_loss))
@@ -329,6 +334,9 @@ class ParadeOfExpertsCIFAR(nn.Module):
         falls below `min_regret_share` (1%) and replaces it with a mutated offspring
         of the most overburdened (highest cumulative win-loss) expert.
         """
+        if self.num_experts <= 1:
+            return None  # Cannot cull or split niches when there is only 1 expert
+
         total_regret = epoch_regret.sum().clamp(min=1e-6)
         regret_shares = epoch_regret / total_regret
 
