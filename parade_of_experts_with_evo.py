@@ -320,11 +320,11 @@ class ParadeOfExpertsCIFAR(nn.Module):
         epoch_win_counts: torch.Tensor,
         optimizer: torch.optim.Optimizer = None,
         mutation_std: float = 0.02,
-        min_regret_share: float = 0.05
+        min_regret_share: float = 0.01
     ):
         """
         Culls the weakest (dead/redundant) expert if its share of total marginal regret
-        falls below `min_regret_share` (0.5%) and replaces it with a mutated offspring
+        falls below `min_regret_share` (1%) and replaces it with a mutated offspring
         of the most overburdened (highest cumulative win-loss) expert.
         """
         total_regret = epoch_regret.sum().clamp(min=1e-6)
@@ -545,7 +545,7 @@ def main():
                 epoch_win_counts=epoch_win_counts,
                 optimizer=optimizer,
                 mutation_std=0.02,
-                min_regret_share=0.05
+                min_regret_share=0.01
             )
 
         evo_str = (
